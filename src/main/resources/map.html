@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body { font: 14px system-ui, sans-serif; margin: 0; color: #242424; background: #fff; }
+    h2 { font-size: 1rem; margin: 0 0 .5rem; }
+    .map-header { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+    .map-header h2 { margin: 0; }
+    #expand-map { font: inherit; padding: .4rem .65rem; cursor: pointer; }
+    arcgis-map { display: block; width: 100%; height: 360px; }
+    arcgis-map.expanded { height: 720px; }
+    arcgis-map[hidden] { display: none; }
+    #status { margin: .5rem 0; }
+    ul { padding-left: 1.5rem; }
+  </style>
+  <script type="module" src="https://js.arcgis.com/5.2/"></script>
+</head>
+<body>
+  <div class="map-header">
+    <h2 id="title"></h2>
+    <button id="expand-map" type="button" aria-expanded="false" aria-controls="map-panel">Expand map</button>
+  </div>
+  <p id="status" role="status">Loading map.</p>
+  <arcgis-map id="map-panel" aria-label="Interactive map">
+    <arcgis-zoom slot="top-left"></arcgis-zoom>
+    <arcgis-scale-bar slot="bottom-left"></arcgis-scale-bar>
+    <arcgis-expand slot="top-right" expand-tooltip="Layers" expand-icon="layers" group="map-tools">
+      <arcgis-layer-list></arcgis-layer-list>
+    </arcgis-expand>
+    <arcgis-expand slot="top-right" expand-tooltip="Legend" expand-icon="legend" group="map-tools">
+      <arcgis-legend></arcgis-legend>
+    </arcgis-expand>
+  </arcgis-map>
+  <details id="fallback" hidden><summary>Map features</summary><ul id="features"></ul></details>
+  <script type="application/json" id="map-data">/*MAP_DATA*/</script>
+  <script type="module">
+    const reportSize = () => {
+      window.parent.postMessage({
+        type: "ui-size-change",
+        payload: { height: Math.ceil(document.body.getBoundingClientRect().height) }
+      }, "*");
+    };
+    const resizeObserver = new ResizeObserver(reportSize);
+    resizeObserver.observe(document.body);
+    window.addEventListener("load", reportSize);
+    window.addEventListener("resize", reportSize);
+    window.addEventListener("pagehide", () => resizeObserver.disconnect(), { once: true });
+    const map = document.querySelector("arcgis-map");
+    const expandButton = document.getElementById("expand-map");
+    const setExpanded = expanded => {
+      map.classList.toggle("expanded", expanded);
+      expandButton.setAttribute("aria-expanded", String(expanded));
+      expandButton.textContent = expanded ? "Collapse map" : "Expand map";
+      reportSize();
+    };
+    expandButton.addEventListener("click", () => {
+      setExpanded(expandButton.getAttribute("aria-expanded") !== "true");
+    });
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape" && expandButton.getAttribute("aria-expanded") === "true") {
+        setExpanded(false);
+        expandButton.focus();
+      }
+    });
+    const data = JSON.parse(document.getElementById("map-data").textContent);
+    document.getElementById("title").textContent = data.title;
+    const list = document.getElementById("features");
+    for (const feature of data.features) {
+      const item = document.createElement("li");
+      item.textContent = feature.properties.label + (feature.properties.description
+        ? ": " + feature.properties.description : "");
+      list.appendChild(item);
+    }
+    const status = document.getElementById("status");
+    const fallback = document.getElementById("fallback");
+    const timeout = setTimeout(() => {
+      status.textContent = "The map is taking too long to load. Use the feature list below.";
+      fallback.hidden = false;
+      reportSize();
+    }, 15000);
+    const palette = ["#216bd1", "#b65b18", "#6f42a5", "#19704a", "#a52d55", "#585f6b"];
+    const shapes = ["circle", "square", "diamond", "triangle", "cross", "x"];
+    const symbol = (isPoint, color, shape = "circle") => isPoint
+      ? { type: "simple-marker", style: shape, color, size: 10,
+          outline: { color: "white", width: 1.5 } }
+      : { type: "simple-fill", color, outline: { color, width: 1.5 } };
+    const areaSymbol = (isPoint, color, shape) => {
+      const result = symbol(isPoint, color, shape);
+      if (!isPoint) {
+        result.color = [...color.match(/\w\w/g).map(part => parseInt(part, 16)), 0.32];
+      }
+      return result;
+    };
+    const rendererFor = (source, style, isPoint, layerIndex) => {
+      const fallback = areaSymbol(isPoint, palette[layerIndex % palette.length], "circle");
+      if (!style) return { type: "simple", symbol: fallback };
+      const values = source.map(item => item.attributes[style.field])
+        .filter(value => value !== undefined && value !== null);
+      if (style.type === "categorical") {
+        const counts = new Map();
+        for (const value of values) counts.set(value, (counts.get(value) || 0) + 1);
+        const categories = [...counts.entries()]
+          .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, palette.length - 1);
+        if (!categories.length) return { type: "simple", symbol: fallback, label: "No value" };
+        return {
+          type: "unique-value", field: style.field,
+          defaultSymbol: areaSymbol(isPoint, "#585f6b", "circle"), defaultLabel: "Other or missing",
+          uniqueValueInfos: categories.map(([value], index) => ({
+            value, label: value || "(empty)", symbol: areaSymbol(isPoint, palette[index], shapes[index])
+          }))
+        };
+      }
+      if (!values.length) return { type: "simple", symbol: fallback, label: "No value" };
+      const min = Math.min(...values);
+      const max = Math.max(...values);
+      const colors = ["#2763a6", "#008377", "#bb7a00", "#bf4a1f", "#8c2848"];
+      const bounds = min === max ? [max] : colors
+        .map((_, index) => index === colors.length - 1 ? max
+          : min * (1 - (index + 1) / colors.length) + max * ((index + 1) / colors.length))
+        .filter((bound, index, array) => bound > min && (index === 0 || bound > array[index - 1]));
+      for (const graphic of source) {
+        const value = graphic.attributes[style.field];
+        if (value !== undefined && value !== null) {
+          graphic.attributes.mapClass = String(bounds.findIndex(bound => value <= bound));
+        }
+      }
+      return {
+        type: "unique-value", field: "mapClass",
+        defaultSymbol: areaSymbol(isPoint, "#585f6b", "circle"), defaultLabel: "Missing",
+        uniqueValueInfos: bounds.map((high, index) => {
+          const low = index === 0 ? min : bounds[index - 1];
+          return { value: String(index), label: low === high ? String(high)
+            : `${index === 0 ? "[" : "("}${low}, ${high}]`,
+            symbol: areaSymbol(isPoint, colors[index], "circle") };
+        })
+      };
+    };
+    const extraFields = layer => [
+      ...(layer.selectedFields || []).map(field => ({
+        name: field.name, alias: field.label, type: field.type,
+        ...(field.type === "string" ? { length: 1000 } : {})
+      })),
+      ...(layer.style?.type === "numeric"
+        ? [{ name: "mapClass", alias: layer.style.label, type: "string", length: 8 }] : [])
+    ];
+    const popupContent = (graphic, fields, includeLabel) => {
+      const content = document.createElement("div");
+      if (includeLabel) {
+        const label = document.createElement("strong");
+        label.textContent = graphic.attributes.label;
+        content.appendChild(label);
+      }
+      const description = document.createElement("p");
+      description.textContent = graphic.attributes.description;
+      content.appendChild(description);
+      for (const field of fields || []) {
+        const row = document.createElement("p");
+        const value = graphic.attributes[field.name];
+        row.textContent = field.label + ": " + (value == null ? "No value" : String(value));
+        content.appendChild(row);
+      }
+      return content;
+    };
+    const loadBasemap = async load => {
+      let timeout;
+      try {
+        return await Promise.race([
+          load(),
+          new Promise((_, reject) => {
+            timeout = setTimeout(() => reject(new Error("Basemap request timed out")), 10000);
+          })
+        ]);
+      } finally {
+        clearTimeout(timeout);
+      }
+    };
+    const resolveBasemap = async (data, { Portal, Basemap, TileLayer }) => {
+      const organization = data.basemapMode === "organization";
+      if (organization) {
+        try {
+          if (!data.portalUrl) throw new Error("The deployment portal URL is unavailable");
+          const portal = new Portal({ url: data.portalUrl, authMode: "anonymous" });
+          const basemap = await loadBasemap(async () => {
+            await portal.load();
+            const candidate = portal.useVectorBasemaps ? portal.defaultVectorBasemap : portal.defaultBasemap;
+            if (!candidate) throw new Error("Organization default basemap is unavailable");
+            await candidate.load();
+            if (!candidate.baseLayers.length) throw new Error("Organization default basemap is empty");
+            await Promise.all([...candidate.baseLayers, ...candidate.referenceLayers].map(layer => layer.load()));
+            return candidate;
+          });
+          return { basemap, portal, message: "Using the organization basemap. Its provider receives map extent requests." };
+        } catch (error) {
+          console.error("Unable to load organization basemap; trying public Esri basemap", error);
+        }
+      }
+      if (organization || data.useWorldBasemap) {
+        const basemap = await loadBasemap(async () => {
+          const baseLayer = new TileLayer({
+            url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer"
+          });
+          await baseLayer.load();
+          return new Basemap({ baseLayers: [baseLayer] });
+        });
+        return {
+          basemap, portal: null,
+          message: organization
+            ? "The organization basemap is unavailable or requires browser access. Using the public Esri basemap instead; its provider receives map extent requests."
+            : "Using the public Esri basemap. Its provider receives map extent requests."
+        };
+      }
+      return { basemap: null, portal: null, message: "Basemap explicitly disabled for this map." };
+    };
+    try {
+      await customElements.whenDefined("arcgis-map");
+      const [Map, Graphic, Basemap, TileLayer, FeatureLayer, Portal, PortalBasemapsSource, esriConfig] = await $arcgis.import([
+        "@arcgis/core/Map.js", "@arcgis/core/Graphic.js", "@arcgis/core/Basemap.js",
+        "@arcgis/core/layers/TileLayer.js", "@arcgis/core/layers/FeatureLayer.js",
+        "@arcgis/core/portal/Portal.js", "@arcgis/core/basemapGallery/PortalBasemapsSource.js",
+        "@arcgis/core/config.js"
+      ]);
+      esriConfig.request.useIdentity = false;
+      const firstGeometry = data.features[0].geometry;
+      const firstPosition = firstGeometry.type === "Point"
+        ? firstGeometry.coordinates : firstGeometry.coordinates[0][0];
+      map.center = firstPosition;
+      map.scale = 500000;
+      const { basemap, portal, message } = await resolveBasemap(data, { Portal, Basemap, TileLayer });
+      if (!basemap) map.spatialReference = { wkid: 4326 };
+      map.map = new Map({
+        basemap
+      });
+      if (basemap) {
+        const expand = document.createElement("arcgis-expand");
+        expand.slot = "top-right";
+        expand.setAttribute("expand-tooltip", "Basemaps");
+        expand.setAttribute("expand-icon", "basemap");
+        expand.setAttribute("group", "map-tools");
+        const gallery = document.createElement("arcgis-basemap-gallery");
+        if (portal) gallery.source = new PortalBasemapsSource({ portal });
+        expand.appendChild(gallery);
+        map.appendChild(expand);
+      }
+      for (const [layerIndex, layer] of (data.snapshotLayers || []).entries()) {
+        const isPoint = layer.geometryType === "esriGeometryPoint";
+        const source = layer.geometries.map((geometry, index) => new Graphic({
+          geometry: isPoint
+            ? { type: "point", longitude: geometry.x, latitude: geometry.y }
+            : { type: "polygon", rings: geometry.rings, spatialReference: { wkid: 4326 } },
+          attributes: { OBJECTID: index + 1, label: layer.title,
+            description: "Static context layer snapshot; not for spatial analysis.",
+            ...(layer.attributes?.[index] || {}) }
+        }));
+        if (!source.length) continue;
+        map.map.add(new FeatureLayer({
+          title: layer.title,
+          source,
+          objectIdField: "OBJECTID",
+          fields: [
+            { name: "OBJECTID", type: "oid" },
+            { name: "label", type: "string" },
+            { name: "description", type: "string" },
+            ...extraFields(layer)
+          ],
+          renderer: rendererFor(source, layer.style, isPoint, layerIndex + 1),
+          popupTemplate: {
+            title: "Context layer",
+            outFields: ["*"],
+            content: ({ graphic }) => popupContent(graphic, layer.selectedFields, true)
+          }
+        }));
+      }
+      const groups = { Point: [], Polygon: [] };
+      data.features.forEach((feature, index) => {
+        const geometry = feature.geometry.type === "Point"
+          ? { type: "point", longitude: feature.geometry.coordinates[0],
+              latitude: feature.geometry.coordinates[1] }
+          : { type: "polygon", rings: feature.geometry.coordinates, spatialReference: { wkid: 4326 } };
+        groups[feature.geometry.type].push(new Graphic({
+          geometry, attributes: { OBJECTID: index + 1, ...feature.properties }
+        }));
+      });
+      const graphics = [...groups.Point, ...groups.Polygon];
+      for (const [type, source] of Object.entries(groups)) {
+        if (!source.length) continue;
+        map.map.add(new FeatureLayer({
+          title: type === "Point" ? "Locations" : "Areas",
+          source,
+          objectIdField: "OBJECTID",
+          fields: [
+            { name: "OBJECTID", type: "oid" },
+            { name: "label", type: "string" },
+            { name: "description", type: "string" },
+            ...extraFields(data)
+          ],
+          renderer: rendererFor(source, data.style, type === "Point", 0),
+          popupTemplate: {
+            title: "Map feature",
+            outFields: ["*"],
+            content: ({ graphic }) => popupContent(graphic, data.selectedFields, true)
+          }
+        }));
+      }
+      await map.viewOnReady();
+      if (graphics.length === 1 && data.features[0].geometry.type === "Point") {
+        await map.goTo({ target: graphics[0], scale: 50000 }, { animate: false });
+      } else {
+        await map.goTo(graphics, { animate: false });
+      }
+      clearTimeout(timeout);
+      fallback.hidden = true;
+      status.textContent = message;
+      if (data.snapshotLayers?.length) {
+        status.textContent += " Context layers are static snapshots, not live layers.";
+        const emptyLayers = data.snapshotLayers.filter(layer => !layer.geometries.length);
+        if (emptyLayers.length) {
+          status.textContent += " No features found in: " + emptyLayers.map(layer => layer.title).join(", ") + ".";
+        }
+      }
+      reportSize();
+    } catch (error) {
+      clearTimeout(timeout);
+      console.error("Unable to display ArcGIS map", error);
+      status.textContent = "The map could not be displayed. Check basemap access and network connectivity. Use the feature list below.";
+      map.hidden = true;
+      expandButton.disabled = true;
+      fallback.hidden = false;
+      reportSize();
+    }
+  </script>
+</body>
+</html>
