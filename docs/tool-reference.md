@@ -127,4 +127,3 @@ The gallery and basemaps must be anonymously accessible from the browser; the
 map never forwards the MCP token to them. Selecting a basemap may contact its
 provider and reveal the viewed area. Do not disable TLS verification or place
 credentials in the map.
-
