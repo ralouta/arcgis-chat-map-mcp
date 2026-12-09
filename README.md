@@ -38,13 +38,16 @@ establish compatibility with an older Enterprise release.
 
 ### 1. Download the compiled tool
 
-Open the [latest release](https://github.com/ralouta/arcgis-chat-map-mcp/releases/latest)
-and download `arcgis-chat-map-mcp-1.0.0.mcp` from its **Assets** section.
-Do not download the source ZIP for installation.
+Download [arcgis-chat-map-mcp-1.0.0.mcp](./arcgis-chat-map-mcp-1.0.0.mcp?raw=true)
+directly from this repository. If GitHub opens the file page, select
+**Download raw file**. The compiled package is also included at the repository
+root when you clone it, and is available in the
+[latest release](https://github.com/ralouta/arcgis-chat-map-mcp/releases/latest)
+under **Assets**. Do not upload the source ZIP for installation.
 
 The same package works across organizations: it discovers the deployment's
 portal at runtime. No organization URL, API key, or custom build is required.
-If no release asset is available yet, a developer must [build the tool](#build-from-source).
+Developers can also [build the tool from source](#build-from-source).
 
 ### 2. Deploy to ArcGIS Enterprise
 
@@ -141,8 +144,11 @@ mvn clean package
 
 This runs the Java tests and produces
 `target/arcgis-chat-map-mcp-1.0.0.mcp`.
-Attach that file as a GitHub Release asset for end users. SDK artifacts are
-installed locally, not bundled in this repository.
+When preparing a release, replace the compiled package at the repository root
+with that file and attach the same file as a GitHub Release asset for end users.
+If the version changes, update the package filename, download link, and
+`.gitignore` exception together. SDK artifacts are installed locally, not
+bundled in this repository.
 
 To run tests separately:
 
@@ -162,6 +168,7 @@ node --test src/test/js/*.test.cjs
 | Public fallback is used instead of the organization basemap | Check anonymous portal/basemap access, HTTPS certificate trust, and browser network restrictions. MCP sign-in does not authenticate the browser map. |
 | Expand does not enlarge the chat frame | Check whether the MCP client honors embedded-resource resize messages or enforces a maximum height. |
 
-Build outputs, local environment files, and common key files are excluded by
-[.gitignore](.gitignore). Do not commit SDK binaries or organization-specific
-builds. Before sharing a release package, build with `mvn clean package`.
+Build outputs, except for the compiled release package at the repository root,
+are excluded by [.gitignore](.gitignore), along with local environment files and
+common key files. Do not commit SDK binaries or organization-specific builds.
+Before sharing a new release package, build with `mvn clean package`.

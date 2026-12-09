@@ -1,6 +1,7 @@
 /target/
 *.jar
 *.mcp
+!/arcgis-chat-map-mcp-1.0.0.mcp
 *.zip
 
 .env
