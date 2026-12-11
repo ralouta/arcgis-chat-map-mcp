@@ -65,8 +65,7 @@ public class ChatMapTool implements IMCPTool {
             + "These static snapshots are saved in the chat and are not suitable for spatial analysis. "
             + "The map discovers the deployment's portal and tries its default basemap automatically, "
             + "falling back to the public Esri basemap if it cannot load. Basemap providers receive map extent requests. "
-            + "Set useWorldBasemap to false only when the user explicitly requests no basemap or no public fallback, "
-            + "or to true to use the public Esri basemap directly. "
+            + "Every map requires a basemap; basemap selection is automatic. "
             + "Do not include secrets or tokens. The supplied data is sent to this MCP server. "
             + "Clients without compatible embedded UI receive a text summary.";
     }
@@ -104,9 +103,7 @@ public class ChatMapTool implements IMCPTool {
                             .put("popupFields", popupFieldsSchema())
                             .put("result", new JSONObject().put("type", "object")
                                 .put("description", "The complete query_data result, with outSR 4326 and returnGeometry true.")))
-                        .put("required", new JSONArray().put("title").put("result"))))
-                .put("useWorldBasemap", new JSONObject().put("type", "boolean")
-                    .put("description", "Omit to try the organization default with public Esri fallback; false explicitly disables basemaps; true uses the public Esri basemap directly.")))
+                        .put("required", new JSONArray().put("title").put("result")))))
             .put("required", new JSONArray().put("title").put("features"));
     }
 
@@ -144,23 +141,20 @@ public class ChatMapTool implements IMCPTool {
     ) {
         try {
             JSONObject data = validate(arguments);
-            if (!arguments.has("useWorldBasemap")) {
-                String portalUrl = context == null ? null : context.getPortalUrl();
-                if (portalUrl != null && !portalUrl.isBlank()) {
-                    portalUrl = portalUrl.trim();
-                    java.net.URI uri;
-                    try {
-                        uri = java.net.URI.create(portalUrl);
-                    } catch (IllegalArgumentException ex) {
-                        throw new IllegalArgumentException("The deployment portal URL is invalid.");
-                    }
-                    if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null
-                        || uri.getUserInfo() != null || uri.getQuery() != null || uri.getFragment() != null) {
-                        throw new IllegalArgumentException("The deployment portal URL must be an HTTPS URL without credentials or query parameters.");
-                    }
-                    data.put("portalUrl", portalUrl);
+            String portalUrl = context == null ? null : context.getPortalUrl();
+            if (portalUrl != null && !portalUrl.isBlank()) {
+                portalUrl = portalUrl.trim();
+                java.net.URI uri;
+                try {
+                    uri = java.net.URI.create(portalUrl);
+                } catch (IllegalArgumentException ex) {
+                    throw new IllegalArgumentException("The deployment portal URL is invalid.");
                 }
-                data.put("basemapMode", "organization");
+                if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null
+                    || uri.getUserInfo() != null || uri.getQuery() != null || uri.getFragment() != null) {
+                    throw new IllegalArgumentException("The deployment portal URL must be an HTTPS URL without credentials or query parameters.");
+                }
+                data.put("portalUrl", portalUrl);
             }
             String html = readTemplate().replace("/*MAP_DATA*/", safeJson(data));
             var resource = new JsonRpcCallToolResultResourceContent.ResourceContent(
@@ -216,10 +210,6 @@ public class ChatMapTool implements IMCPTool {
         if (arguments == null || !(arguments.opt("title") instanceof String title)
             || title.isBlank() || title.length() > 200) {
             throw new IllegalArgumentException("title must be a non-empty string of at most 200 characters.");
-        }
-        Object basemap = arguments.opt("useWorldBasemap");
-        if (basemap != null && !(basemap instanceof Boolean)) {
-            throw new IllegalArgumentException("useWorldBasemap must be a boolean.");
         }
         JSONArray features = arguments.optJSONArray("features");
         if (features == null || features.length() < 1 || features.length() > MAX_FEATURES) {
@@ -282,8 +272,7 @@ public class ChatMapTool implements IMCPTool {
                 .put("geometry", new JSONObject().put("type", type).put("coordinates", coordinates))
                 .put("properties", normalizedProperties));
         }
-        JSONObject data = new JSONObject().put("title", title).put("features", normalized)
-            .put("useWorldBasemap", Boolean.TRUE.equals(basemap));
+        JSONObject data = new JSONObject().put("title", title).put("features", normalized);
         style.finish(data, normalized.length());
         Object resultLayersValue = arguments.opt("resultLayers");
         if (resultLayersValue != null) {

@@ -9,8 +9,8 @@ clients depends on their UI-resource support.
 The map discovers the deployment's portal and tries its default basemap, with
 a public Esri fallback if it is unavailable. It includes native ArcGIS zoom, scale bar,
 layer list, legend, and basemap gallery controls. The gallery uses the configured
-organization's portal when its basemap loads; the public fallback and explicit
-public-basemap option use the public gallery.
+organization's portal when its basemap loads; the public fallback uses the
+public gallery.
 Locations and areas appear as separate layers with popups. A text summary and
 feature list provide alternatives when the interactive map is unavailable; the
 feature list is hidden while the map works.
@@ -108,8 +108,8 @@ may therefore be accessible to anyone who can access or share the conversation,
 even after ArcGIS permissions change. The map tool does not send the caller's
 ArcGIS token to the browser or embed it in saved HTML.
 Do not include credentials. The map loads the ArcGIS
-Maps SDK for JavaScript from Esri's public CDN, including when the basemap is
-disabled. New maps discover the portal URL from the server SDK and request the
+Maps SDK for JavaScript from Esri's public CDN. Basemaps are required.
+New maps discover the portal URL from the server SDK and request the
 organization's default basemap automatically; no build-time URL is required.
 The portal URL is embedded in the returned HTML, not credentials or the user's
 profile. The map uses anonymous browser access, not the MCP OAuth token.
@@ -117,9 +117,11 @@ If the portal or basemap requires browser authentication, is unreachable, or
 disallows browser access, it tries the public Esri basemap and displays a fallback
 notice. A missing runtime portal URL also selects the public fallback. If both
 fail, it reports an error and shows the feature list, not a blank successful map.
-Set `useWorldBasemap` to false to explicitly disable all basemap requests when
-public fallback is not permitted, or true to use the public Esri basemap and
-gallery directly. Existing saved maps retain their original behavior.
+Basemap selection is automatic and mandatory; there is no basemap toggle.
+If basemap requests or public fallback are not permitted, do not render an
+interactive map.
+Existing saved maps retain their original behavior; render a new map to use
+the updated behavior.
 Basemap providers receive requests that may reveal the viewed area. A browser
 needs network access to the CDN and the relevant portal and basemap services.
 

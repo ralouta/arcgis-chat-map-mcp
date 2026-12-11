@@ -67,8 +67,6 @@ class ChatMapToolTest {
         String json = html.substring(html.indexOf(marker) + marker.length(), html.indexOf("</script>", html.indexOf(marker)));
         assertEquals(label, new JSONObject(json).getJSONArray("features").getJSONObject(0)
             .getJSONObject("properties").getString("label"));
-        assertTrue(html.contains("\"useWorldBasemap\":false"));
-        assertEquals("organization", mapData(result).getString("basemapMode"));
         assertTrue(html.contains("<arcgis-map"));
         JSONObject serialized = content.serializeToJsonObject();
         assertEquals("resource", serialized.getString("type"));
@@ -89,14 +87,9 @@ class ChatMapToolTest {
             var result = (MCPToolCallResult) tool.execute(context, call, args);
             assertFalse(result.isError());
             JSONObject data = mapData(result);
-            assertEquals("organization", data.getString("basemapMode"));
             assertEquals(portalUrl, data.getString("portalUrl"));
         }
         verifyNoInteractions(call);
-        args.put("useWorldBasemap", false);
-        assertFalse(mapData((MCPToolCallResult) tool.execute(context, call, args)).has("portalUrl"));
-        args.put("useWorldBasemap", true);
-        assertFalse(mapData((MCPToolCallResult) tool.execute(context, call, args)).has("portalUrl"));
     }
 
     @Test
@@ -104,7 +97,6 @@ class ChatMapToolTest {
         var result = run(input(new JSONArray().put(feature("Point", new JSONArray().put(9).put(48), "Demo"))));
         assertFalse(result.isError());
         JSONObject data = mapData(result);
-        assertEquals("organization", data.getString("basemapMode"));
         assertFalse(data.has("portalUrl"));
     }
 
@@ -127,34 +119,21 @@ class ChatMapToolTest {
     }
 
     @Test
-    void acceptsClosedPolygonAndExplicitBasemap() {
+    void acceptsClosedPolygon() {
         JSONArray ring = new JSONArray()
             .put(new JSONArray().put(9).put(48))
             .put(new JSONArray().put(10).put(48))
             .put(new JSONArray().put(10).put(49))
             .put(new JSONArray().put(9).put(48));
-        JSONObject input = input(new JSONArray().put(feature("Polygon", new JSONArray().put(ring), "Area")))
-            .put("useWorldBasemap", true);
+        JSONObject input = input(new JSONArray().put(feature("Polygon", new JSONArray().put(ring), "Area")));
         var result = run(input);
         assertFalse(result.isError());
-        var content = (JsonRpcCallToolResultResourceContent) result.getContent().get(1);
-        assertTrue(content.getResourceContent().getText().contains("\"useWorldBasemap\":true"));
-        assertFalse(mapData(result).has("basemapMode"));
-        assertFalse(mapData(result).has("portalUrl"));
+        assertEquals("Polygon", mapData(result).getJSONArray("features").getJSONObject(0)
+            .getJSONObject("geometry").getString("type"));
     }
 
     @Test
-    void explicitFalseDisablesOrganizationBasemap() {
-        JSONObject args = input(new JSONArray().put(feature("Point", new JSONArray().put(9).put(48), "Demo")))
-            .put("useWorldBasemap", false);
-        JSONObject data = mapData(run(args));
-        assertFalse(data.getBoolean("useWorldBasemap"));
-        assertFalse(data.has("basemapMode"));
-        assertFalse(data.has("portalUrl"));
-    }
-
-    @Test
-    void rejectsMalformedGeometryAndUnexpectedBasemapValues() {
+    void rejectsMalformedGeometry() {
         assertTrue(run(input(new JSONArray().put(feature("Point", new JSONArray().put(181).put(48), "Bad")))).isError());
         assertTrue(run(input(new JSONArray().put(feature("Point", new JSONArray().put("9").put(48), "Bad")))).isError());
         JSONArray openRing = new JSONArray()
@@ -164,8 +143,6 @@ class ChatMapToolTest {
             .put(new JSONArray().put(9).put(49));
         assertTrue(run(input(new JSONArray().put(feature("Polygon", new JSONArray().put(openRing), "Bad")))).isError());
         assertTrue(run(input(new JSONArray().put(feature("LineString", new JSONArray(), "Bad")))).isError());
-        assertTrue(run(input(new JSONArray().put(feature("Point", new JSONArray().put(9).put(48), "Bad")))
-            .put("useWorldBasemap", "true")).isError());
     }
 
     @Test

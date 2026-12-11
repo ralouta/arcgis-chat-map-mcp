@@ -177,41 +177,33 @@
       }
     };
     const resolveBasemap = async (data, { Portal, Basemap, TileLayer }) => {
-      const organization = data.basemapMode === "organization";
-      if (organization) {
-        try {
-          if (!data.portalUrl) throw new Error("The deployment portal URL is unavailable");
-          const portal = new Portal({ url: data.portalUrl, authMode: "anonymous" });
-          const basemap = await loadBasemap(async () => {
-            await portal.load();
-            const candidate = portal.useVectorBasemaps ? portal.defaultVectorBasemap : portal.defaultBasemap;
-            if (!candidate) throw new Error("Organization default basemap is unavailable");
-            await candidate.load();
-            if (!candidate.baseLayers.length) throw new Error("Organization default basemap is empty");
-            await Promise.all([...candidate.baseLayers, ...candidate.referenceLayers].map(layer => layer.load()));
-            return candidate;
-          });
-          return { basemap, portal, message: "Using the organization basemap. Its provider receives map extent requests." };
-        } catch (error) {
-          console.error("Unable to load organization basemap; trying public Esri basemap", error);
-        }
-      }
-      if (organization || data.useWorldBasemap) {
+      try {
+        if (!data.portalUrl) throw new Error("The deployment portal URL is unavailable");
+        const portal = new Portal({ url: data.portalUrl, authMode: "anonymous" });
         const basemap = await loadBasemap(async () => {
-          const baseLayer = new TileLayer({
-            url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer"
-          });
-          await baseLayer.load();
-          return new Basemap({ baseLayers: [baseLayer] });
+          await portal.load();
+          const candidate = portal.useVectorBasemaps ? portal.defaultVectorBasemap : portal.defaultBasemap;
+          if (!candidate) throw new Error("Organization default basemap is unavailable");
+          await candidate.load();
+          if (!candidate.baseLayers.length) throw new Error("Organization default basemap is empty");
+          await Promise.all([...candidate.baseLayers, ...candidate.referenceLayers].map(layer => layer.load()));
+          return candidate;
         });
-        return {
-          basemap, portal: null,
-          message: organization
-            ? "The organization basemap is unavailable or requires browser access. Using the public Esri basemap instead; its provider receives map extent requests."
-            : "Using the public Esri basemap. Its provider receives map extent requests."
-        };
+        return { basemap, portal, message: "Using the organization basemap. Its provider receives map extent requests." };
+      } catch (error) {
+        console.error("Unable to load organization basemap; trying public Esri basemap", error);
       }
-      return { basemap: null, portal: null, message: "Basemap explicitly disabled for this map." };
+      const basemap = await loadBasemap(async () => {
+        const baseLayer = new TileLayer({
+          url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer"
+        });
+        await baseLayer.load();
+        return new Basemap({ baseLayers: [baseLayer] });
+      });
+      return {
+        basemap, portal: null,
+        message: "The organization basemap is unavailable or requires browser access. Using the public Esri basemap instead; its provider receives map extent requests."
+      };
     };
     try {
       await customElements.whenDefined("arcgis-map");
@@ -228,21 +220,18 @@
       map.center = firstPosition;
       map.scale = 500000;
       const { basemap, portal, message } = await resolveBasemap(data, { Portal, Basemap, TileLayer });
-      if (!basemap) map.spatialReference = { wkid: 4326 };
       map.map = new Map({
         basemap
       });
-      if (basemap) {
-        const expand = document.createElement("arcgis-expand");
-        expand.slot = "top-right";
-        expand.setAttribute("expand-tooltip", "Basemaps");
-        expand.setAttribute("expand-icon", "basemap");
-        expand.setAttribute("group", "map-tools");
-        const gallery = document.createElement("arcgis-basemap-gallery");
-        if (portal) gallery.source = new PortalBasemapsSource({ portal });
-        expand.appendChild(gallery);
-        map.appendChild(expand);
-      }
+      const expand = document.createElement("arcgis-expand");
+      expand.slot = "top-right";
+      expand.setAttribute("expand-tooltip", "Basemaps");
+      expand.setAttribute("expand-icon", "basemap");
+      expand.setAttribute("group", "map-tools");
+      const gallery = document.createElement("arcgis-basemap-gallery");
+      if (portal) gallery.source = new PortalBasemapsSource({ portal });
+      expand.appendChild(gallery);
+      map.appendChild(expand);
       for (const [layerIndex, layer] of (data.snapshotLayers || []).entries()) {
         const isPoint = layer.geometryType === "esriGeometryPoint";
         const source = layer.geometries.map((geometry, index) => new Graphic({

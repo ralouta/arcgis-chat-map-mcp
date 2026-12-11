@@ -60,7 +60,7 @@ const harness = (options = {}) => {
   };
 };
 
-const organization = { basemapMode: "organization", portalUrl: "https://portal.example/portal" };
+const organization = { portalUrl: "https://portal.example/portal" };
 
 test("organization basemaps take priority without requesting a public fallback", async () => {
   for (const vector of [false, true]) {
@@ -88,9 +88,6 @@ test("unavailable organization basemaps fall back with a visible notice", async 
     assert.equal(h.errors.length, 1);
     assert.equal(h.timers.size, 0);
   }
-  const h = harness();
-  assert.ok((await h.resolve({ basemapMode: "organization" })).basemap);
-  assert.deepEqual(h.calls.map(([kind]) => kind), ["public"]);
 });
 
 test("public basemap failure is surfaced rather than returning an empty basemap", async () => {
@@ -99,13 +96,12 @@ test("public basemap failure is surfaced rather than returning an empty basemap"
   assert.equal(h.timers.size, 0);
 });
 
-test("explicit public selection bypasses the portal; explicit opt-out makes no requests", async () => {
+test("missing portal settings resolve the public basemap", async () => {
   const h = harness();
-  assert.ok((await h.resolve({ useWorldBasemap: true })).basemap);
+  const result = await h.resolve({});
+  assert.ok(result.basemap);
+  assert.match(result.message, /Using the public Esri basemap instead/);
   assert.deepEqual(h.calls.map(([kind]) => kind), ["public"]);
-  const disabled = harness();
-  assert.equal((await disabled.resolve({ useWorldBasemap: false })).basemap, null);
-  assert.deepEqual(disabled.calls, []);
 });
 
 test("expand, collapse and Escape update accessibility state and notify the chat host", () => {

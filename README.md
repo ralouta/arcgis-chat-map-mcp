@@ -105,10 +105,11 @@ server SDK, but MCP credentials are never copied into saved HTML. Private
 portals and protected basemap services may therefore trigger the public fallback.
 This tool does not provide authenticated browser access to those services.
 
-For compatibility and privacy, an explicit `useWorldBasemap: false` still
-disables all basemaps and their network requests. Use this when public fallback
-is not permitted. `true` selects the public Esri basemap directly; normally,
-omit this option.
+Basemaps are mandatory and selected automatically; there is no basemap toggle.
+If basemap network requests or public fallback are not permitted, do not render
+an interactive map.
+Previously saved HTML retains its original behavior; render a new map to use
+the updated behavior.
 
 ## Privacy and network access
 
@@ -116,7 +117,7 @@ omit this option.
   and may be saved or shared with the conversation. Never include secrets.
 - The map does not forward the caller's ArcGIS token to the browser.
 - The browser loads **ArcGIS Maps SDK for JavaScript 5.2** from
-  `https://js.arcgis.com/5.2/`, even without a basemap.
+  `https://js.arcgis.com/5.2/`.
 - Organization basemaps and the public Esri fallback contact their
   providers and may disclose the viewed area. Authenticated basemaps are not
   supported. Public SDK and basemap URLs are intentional shared dependencies,
