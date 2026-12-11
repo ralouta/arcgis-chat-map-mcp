@@ -6,11 +6,7 @@
   <style>
     body { font: 14px system-ui, sans-serif; margin: 0; color: #242424; background: #fff; }
     h2 { font-size: 1rem; margin: 0 0 .5rem; }
-    .map-header { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
-    .map-header h2 { margin: 0; }
-    #expand-map { font: inherit; padding: .4rem .65rem; cursor: pointer; }
     arcgis-map { display: block; width: 100%; height: 360px; }
-    arcgis-map.expanded { height: 720px; }
     arcgis-map[hidden] { display: none; }
     #status { margin: .5rem 0; }
     ul { padding-left: 1.5rem; }
@@ -18,10 +14,7 @@
   <script type="module" src="https://js.arcgis.com/5.2/"></script>
 </head>
 <body>
-  <div class="map-header">
-    <h2 id="title"></h2>
-    <button id="expand-map" type="button" aria-expanded="false" aria-controls="map-panel">Expand map</button>
-  </div>
+  <h2 id="title"></h2>
   <p id="status" role="status">Loading map.</p>
   <arcgis-map id="map-panel" aria-label="Interactive map">
     <arcgis-zoom slot="top-left"></arcgis-zoom>
@@ -48,22 +41,6 @@
     window.addEventListener("resize", reportSize);
     window.addEventListener("pagehide", () => resizeObserver.disconnect(), { once: true });
     const map = document.querySelector("arcgis-map");
-    const expandButton = document.getElementById("expand-map");
-    const setExpanded = expanded => {
-      map.classList.toggle("expanded", expanded);
-      expandButton.setAttribute("aria-expanded", String(expanded));
-      expandButton.textContent = expanded ? "Collapse map" : "Expand map";
-      reportSize();
-    };
-    expandButton.addEventListener("click", () => {
-      setExpanded(expandButton.getAttribute("aria-expanded") !== "true");
-    });
-    document.addEventListener("keydown", event => {
-      if (event.key === "Escape" && expandButton.getAttribute("aria-expanded") === "true") {
-        setExpanded(false);
-        expandButton.focus();
-      }
-    });
     const data = JSON.parse(document.getElementById("map-data").textContent);
     document.getElementById("title").textContent = data.title;
     const list = document.getElementById("features");
@@ -314,7 +291,6 @@
       console.error("Unable to display ArcGIS map", error);
       status.textContent = "The map could not be displayed. Check basemap access and network connectivity. Use the feature list below.";
       map.hidden = true;
-      expandButton.disabled = true;
       fallback.hidden = false;
       reportSize();
     }

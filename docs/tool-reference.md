@@ -14,9 +14,7 @@ public gallery.
 Locations and areas appear as separate layers with popups. A text summary and
 feature list provide alternatives when the interactive map is unavailable; the
 feature list is hidden while the map works.
-The **Expand map** button increases the map height from 360 to 720 pixels.
-**Collapse map** or **Escape** restores the original height without recreating
-the map. The chat client must support resource resizing; this is not browser fullscreen.
+The map has a fixed height of 360 pixels.
 
 ## Input
 

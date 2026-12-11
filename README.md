@@ -2,7 +2,7 @@
 
 Display points and polygons as an interactive map inside an MCP conversation.
 The `render_chat_map` tool supports popups, a legend, a layer list, basemaps,
-field-based styling, and an **Expand map / Collapse map** button inside the chat.
+and field-based styling inside the chat.
 It displays supplied data; it does not geocode,
 query layers, or perform spatial analysis.
 
@@ -85,10 +85,6 @@ Call `render_chat_map` with this input (or ask your client to make the call):
 
 Expect a text summary and, in a compatible client, an interactive point map
 with a basemap. Coordinates are WGS84 **longitude, latitude**.
-Select **Expand map** for a taller map inside the chat; select **Collapse map**
-or press **Escape** while focused inside the map frame to return to its original
-size. The map and its current view are preserved. The client must honor the
-embedded resource's resize messages; expansion cannot override a host's size limit.
 See the [tool reference](docs/tool-reference.md) for polygon inputs, limits,
 classification, popups, and `query_data` result layers.
 
@@ -167,7 +163,6 @@ node --test src/test/js/*.test.cjs
 | Tool does not appear | Check MCP settings, registration logs, the selected catalog, and refresh the client's tool list. |
 | Text appears but no map | Check client support for embedded HTML and browser access to the ArcGIS CDN. |
 | Public fallback is used instead of the organization basemap | Check anonymous portal/basemap access, HTTPS certificate trust, and browser network restrictions. MCP sign-in does not authenticate the browser map. |
-| Expand does not enlarge the chat frame | Check whether the MCP client honors embedded-resource resize messages or enforces a maximum height. |
 
 Build outputs, except for the compiled release package at the repository root,
 are excluded by [.gitignore](.gitignore), along with local environment files and
